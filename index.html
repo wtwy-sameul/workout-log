@@ -54,6 +54,7 @@ header p{font-weight:500}
 .st input{flex:1;width:100%;border:0;background:none;text-align:center;font:700 30px "Barlow Condensed",sans-serif;padding:0;border-radius:6px}
 .go{background:var(--day);color:var(--on);width:100%;min-height:56px;font-weight:600;font-size:18px;margin-top:14px;border-radius:8px}
 .alt{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:8px}.alt button,.lnk{padding:0 4px;text-decoration:underline;text-underline-offset:3px;font-size:15px}
+.lb{font-size:14px;color:var(--soft);display:block;margin:14px 0 4px}.txt{width:100%;height:52px;border:0;background:var(--tray);border-radius:8px;padding:0 12px;font-size:17px}
 .err{color:light-dark(#b01a19,#ff9d94);font-weight:600;margin-top:8px}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:3;padding-bottom:env(safe-area-inset-bottom,0px)}
 nav .in{display:flex}nav button{flex:1;min-height:56px;font-weight:600;color:var(--soft);border-radius:0}
@@ -113,6 +114,7 @@ const flat=j=>F([48,110],[134,110])+F([62,112],[62,140])+F([120,112],[120,140])
 const neckBench=()=>F([88,102],[182,102])+F([104,104],[104,140])+F([168,104],[168,140])
 const small=(f,k=.84,x=16,y=22.7)=>t=>`<g transform="translate(${x} ${y}) scale(${k})">${f(t)}</g>`
 const X={
+'treadmill':side({h:[98,72],s:[102,27],a:[116,60],f:[120,131],f2:[80,131]},{a:[88,62],f:[80,131],f2:[120,131]},()=>K([52,138],[152,138])+F([148,136],[158,82])+F([150,84],[168,78])),
 'incline-press':side({h:[84,108],s:[52,75],a:[66,62],f:[122,136]},{a:[56,20]},()=>F([42,82],[76,118],[100,118])+F([80,120],[80,140]),j=>DB(j.hand)),
 'lateral-raise':face({s:46,h:92,a:[122,92],kn:[9,24],ft:[12,46],e:-1},{a:[158,42]},()=>F([84,40],[84,108],[116,108],[116,40],[84,40])+F([100,108],[100,140]),j=>DB(j.hand,90)+DB(j.hand2,90)),
 'shoulder-press':side({h:[84,104],s:[78,58],a:[98,50],f:[118,136]},{a:[90,10]},j=>F([64,52],[70,114],[100,114])+F([84,116],[84,140])+K([40,50],[52,j.hand[1]+4],j.hand)+F([40,140],[40,20]),j=>K(add(j.hand,-7,0),add(j.hand,7,0))),
@@ -193,7 +195,7 @@ const num=v=>+(+v).toFixed(2);
 const sum=a=>a.reduce((t,s)=>t+s.r,0);
 
 // ---- State ------------------------------------------------------------
-let S={},bk=0,saveErr='',off=false,view='train',sel=null,open=null,dr=null,ed=null,ask='',err='',swap={},rest=null,cop='';
+let S={},bk=0,saveErr='',off=false,view='train',sel=null,open=null,dr=null,ed=null,ask='',err='',swap={},rest=null,cop='',C={},td=null,cd=null,go=null;
 const LS='workout-log-offline-v1';
 // Keeps only well-formed workouts, so a damaged save or backup file can't break the page
 function clean(x){
@@ -205,8 +207,18 @@ function clean(x){
  const o={id:x.id,run:+x.run||1,loop:+x.loop,day:+x.day,mode:['find','build','recover','ease'].includes(x.mode)?x.mode:'build',start:+x.start,end:x.end>0?+x.end:null,u:+x.u||0,ex};
  if(x.t>0)o.t=+x.t;return o;
 }
-try{const c=JSON.parse(localStorage.getItem(LS)||'null');if(c){for(const x of Object.values(c.S||{})){const s=clean(x);if(s)S[s.id]=s}bk=+c.bk||0}}catch(e){}
-const keep=()=>{try{localStorage.setItem(LS,JSON.stringify({S,bk}));saveErr=''}catch(e){saveErr='Could not save on this phone. Its storage may be full.'}};
+// ---- Treadmill ---------------------------------------------------------
+// One optional session per calendar day, kept apart from the loop so it never holds a workout up.
+// C maps a date like 2026-12-28 to {spd km/h, inc %, min, note}. td is the open form, cd a past date being edited.
+const TM={n:'Treadmill, zone 2',min:40};
+const dk=t=>new Date(t).toLocaleDateString('sv'),kd=k=>new Date(k+'T12:00').getTime();
+function cleanC(k,x){
+ const ok=(v,lo,hi)=>typeof v==='number'&&v>=lo&&v<=hi;
+ if(!/^\d{4}-\d\d-\d\d$/.test(k)||isNaN(kd(k))||!x||typeof x!=='object'||!ok(x.spd,.1,30)||!ok(x.inc,0,40)||!ok(x.min,1,600))return null;
+ return{spd:x.spd,inc:x.inc,min:x.min,note:typeof x.note==='string'?x.note.slice(0,200):'',u:+x.u||0};
+}
+try{const c=JSON.parse(localStorage.getItem(LS)||'null');if(c){for(const x of Object.values(c.S||{})){const s=clean(x);if(s)S[s.id]=s}for(const[k,x]of Object.entries(c.C||{})){const z=cleanC(k,x);if(z)C[k]=z}bk=+c.bk||0}}catch(e){}
+const keep=()=>{try{localStorage.setItem(LS,JSON.stringify({S,bk,C}));saveErr=''}catch(e){saveErr='Could not save on this phone. Its storage may be full.'}};
 const standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 const all=()=>Object.values(S).sort((a,b)=>a.start-b.start);
 const fin=()=>all().filter(s=>s.end);
@@ -269,7 +281,7 @@ function target(c,id){
 function save(s){s.u=Date.now();S[s.id]=s;keep()}
 const ago=t=>{const d=Math.floor((Date.now()-t)/DAY);return d<1?'today':d===1?'yesterday':d+' days ago'};
 function stat(){
- document.getElementById('sync').textContent=saveErr||(Object.keys(S).length?`Saved on this phone. ${bk?'Last backup '+ago(bk)+'.':'No backup yet.'}`:off?'Ready to use offline.':'');
+ document.getElementById('sync').textContent=saveErr||(Object.keys(S).length||Object.keys(C).length?`Saved on this phone. ${bk?'Last backup '+ago(bk)+'.':'No backup yet.'}`:off?'Ready to use offline.':'');
 }
 // True when each of the last 7 days has a finished workout and today has none
 function week7(){
@@ -288,9 +300,23 @@ function draft(c,k){
   dr={k:k+id+i,w:from?from.w:d.length?d[d.length-1].w:t.w??'',r:from?from.r:l&&t.w===l[0].w?(l[i]||l[l.length-1]).r:E[id].lo}}
  return t;
 }
+const tfmt=(x,j=' · ')=>[num(x.min)+' min',num(x.spd)+' km/h',num(x.inc)+'% incline'].join(j);
+function tread(){
+ const today=dk(Date.now()),k=cd||today,x=C[k],o=open==='tm',last=Object.keys(C).filter(d=>d<k).sort().pop();
+ if(o&&(!td||td.k!==k)){const b=x||C[last];td={k,spd:b?b.spd:'',inc:b?b.inc:0,min:x?x.min:TM.min,note:x?x.note:''}}
+ const stp=(id,f,label,less,more)=>`<div><label for="${id}">${label}</label><div class="st"><button id="${id}-" data-a="tst" data-v="${f}-" aria-label="${less}">−</button><input id="${id}" data-t="${f}" inputmode="decimal" autocomplete="off" value="${esc(td[f])}"><button id="${id}+" data-a="tst" data-v="${f}+" aria-label="${more}">+</button></div></div>`;
+ let h=`<section class="ex"><button class="row" id="x-tm" data-a="open" data-v="tm" aria-expanded="${o}"><svg class="pic" viewBox="0 -14 200 160" data-x="treadmill" aria-hidden="true">${PIC('treadmill')}</svg><span><h3>${TM.n}</h3><span>${k!==today?date(kd(k))+' · ':''}${x?esc(tfmt(x)):TM.min+' min · Optional'}</span></span><span class="cnt ${x?'ok':''}">${x?'Done':''}</span></button>`;
+ if(o)h+=`<div class="panel"><p class="goal">Easy pace: you can still talk in full sentences</p>${!x&&last?`<p class="sub">Last time (${date(kd(last))}): ${esc(tfmt(C[last]))}</p>`:''}
+  <div class="steps">${stp('ts','spd','Speed, km/h','Slower','Faster')}${stp('ti','inc','Incline, %','Flatter','Steeper')}${stp('tmn','min','Minutes','Fewer minutes','More minutes')}</div>
+  <label class="lb" for="tn">Note, optional</label><input class="txt" id="tn" data-t="note" maxlength="200" autocomplete="off" value="${esc(td.note)}">
+  ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
+  <button class="go" id="tsave" data-a="tsave">${x?'Save changes':'Save treadmill'}</button>
+  <div class="alt">${x?'<button id="tdel" data-a="tdel">Delete this treadmill session</button>':''}${cd?'<button id="tcx" data-a="tdone">Cancel</button>':''}</div></div>`;
+ return h+'</section>';
+}
 function train(){
  const c=current(),ks=slots(c),nx=next(),last=fin().pop(),gap=last?Date.now()-last.end:0;
- if(open===null||!(open===''||ks.includes(open)))open=c.end?'':ks.find(k=>setsOf(c,k).length<target(c,actual(c,k)).n)||'';
+ if(open===null||!(open===''||open==='tm'||ks.includes(open)))open=c.end?'':ks.find(k=>setsOf(c,k).length<target(c,actual(c,k)).n)||'';
  const st=d=>all().filter(s=>s.run===c.run&&s.loop===c.loop&&s.day===d);
  app.dataset.d=c.day;
  let h=`<header><div class="in"><p>Loop ${c.loop}, ${pname(c)}</p><h1>${D[c.day].n}</h1><div class="bar" role="group" aria-label="Days in this loop">${[1,2,3,4,5].map(d=>`<button class="pl ${st(d).some(s=>s.end)?'done':''} ${d===c.day?'cur':''}" id="d${d}" data-a="day" data-v="${d}" ${d===c.day?'aria-current="true"':''} aria-label="Day ${d}, ${D[d].s}${st(d).some(s=>s.end)?', done':''}">${d}<small>${D[d].s}</small></button>`).join('')}</div></div></header><main class="in">`;
@@ -318,6 +344,7 @@ function train(){
   }
   h+='</section>';
  }
+ h+=tread();
  if(!c.end&&!c.virtual){
   const miss=ks.filter(k=>!setsOf(c,k).length).length;
   h+=ask==='fin'?`<div class="note"><p>${miss} ${miss===1?'exercise has':'exercises have'} no sets yet. Finish anyway? The loop moves on.</p><button id="fy" data-a="finish">Finish workout</button> <button id="fn" data-a="noask">Keep training</button></div>`
@@ -347,10 +374,14 @@ function progress(){
 }
 const lines=s=>slots(s).filter(k=>setsOf(s,k).length).map(k=>[actual(s,k),setsOf(s,k)]);
 function hist(){
- app.dataset.d=next().day;const a=all().reverse();
- let h=`<header><div class="in"><h1>History</h1><p>${a.length?`${fin().length} finished ${fin().length===1?'workout':'workouts'}`:'Your workouts show here after the first logged set.'}</p></div></header><main class="in">`;
- h+=`<div class="alt" style="margin-top:12px">${a.length?'<button class="lnk" id="bkp" data-a="backup">Back up to a file</button>':''}<button class="lnk" id="rst" data-a="pick">Restore from a file</button>${a.length?'<button class="lnk" id="copy" data-a="copy">Copy as text</button>':''}</div><p class="sub" role="status">${esc(cop)}</p>`;
- for(const s of a)h+=`<details class="hist" id="h-${esc(s.id)}" data-d="${+s.day}" ${ask===s.id?'open':''}><summary><span class="dot">${+s.day}</span><b>${D[s.day].n}</b><span class="sub">${date(s.start)}${s.end?'':', open'}</span></summary>
+ app.dataset.d=next().day;const a=all().reverse(),ck=Object.keys(C),any=a.length||ck.length;
+ const items=[...a.map(s=>({t:s.start,s})),...ck.map(k=>({t:kd(k)+43199e3,k}))].sort((x,y)=>y.t-x.t);
+ let h=`<header><div class="in"><h1>History</h1><p>${any?`${fin().length} finished ${fin().length===1?'workout':'workouts'}${ck.length?`, ${ck.length} treadmill ${ck.length===1?'session':'sessions'}`:''}`:'Your workouts show here after the first logged set.'}</p></div></header><main class="in">`;
+ h+=`<div class="alt" style="margin-top:12px">${any?'<button class="lnk" id="bkp" data-a="backup">Back up to a file</button>':''}<button class="lnk" id="rst" data-a="pick">Restore from a file</button>${any?'<button class="lnk" id="copy" data-a="copy">Copy as text</button>':''}</div><p class="sub" role="status">${esc(cop)}</p>`;
+ for(const{s,k}of items)h+=k?`<details class="hist" id="h-c${k}" style="--day:var(--soft);--on:var(--bg)" ${ask==='h-c'+k?'open':''}><summary><span class="dot">T</span><b>${TM.n}</b><span class="sub">${date(kd(k))}</span></summary>
+ <div class="ln"><span>${num(C[k].min)} min</span><span>${num(C[k].spd)} km/h · ${num(C[k].inc)}% incline</span></div>${C[k].note?`<p class="sub">${esc(C[k].note)}</p>`:''}
+ <div class="alt" style="padding-bottom:12px"><button data-a="tedit" data-v="${k}">Edit</button></div></details>`
+ :`<details class="hist" id="h-${esc(s.id)}" data-d="${+s.day}" ${ask===s.id?'open':''}><summary><span class="dot">${+s.day}</span><b>${D[s.day].n}</b><span class="sub">${date(s.start)}${s.end?'':', open'}</span></summary>
  <p class="sub">Loop ${+s.loop}, ${pname(s)}</p>${lines(s).map(([id,x])=>`<div class="ln"><span>${esc(E[id].n)}</span><span>${esc(fmt(id,x))}</span></div>`).join('')}
  <div class="alt" style="padding-bottom:12px">${ask===s.id?`<span style="align-self:center">Delete this workout for good?</span><button id="dy" data-a="delses" data-v="${esc(s.id)}">Delete</button><button id="dn" data-a="noask">Keep</button>`:`<button data-a="editses" data-v="${esc(s.id)}">Edit</button><button data-a="askdel" data-v="${esc(s.id)}">Delete</button>`}</div></details>`;
  return h+'</main>';
@@ -361,6 +392,7 @@ function draw(){
  for(const i of opened){const x=document.getElementById(i);if(x)x.open=true}
  for(const v of['train','progress','history']){const b=document.getElementById('t-'+v);v===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')}
  if(f)document.getElementById(f)?.focus({preventScroll:true});
+ if(go){document.getElementById(go)?.scrollIntoView({block:'center'});go=null}
  document.querySelector('meta[name=theme-color]').content=getComputedStyle(app).getPropertyValue('--day').trim();
  paint(performance.now());stat();
 }
@@ -392,12 +424,13 @@ function write(c,k,fn){
  if(!s.end)s.t=Date.now();
  save(s);
 }
+const tcl=()=>{if(cd)open='';cd=null;td=null};
 const A={
- view(v){view=v;ask='';cop='';ed=null;history_(v);scrollTo(0,0)},
- day(v){const c=current();sel={run:c.run,loop:c.loop,day:+v};open=null;ed=null;dr=null;ask='';err=''},
- next(){sel=null;open=null;ed=null;dr=null;scrollTo(0,0)},
- restart(){const n=next();sel={run:n.run+1,loop:1,day:1};open=null;dr=null},
- open(v){open=open===v?'':v;ed=null;dr=null;err=''},
+ view(v){tcl();view=v;ask='';cop='';ed=null;history_(v);scrollTo(0,0)},
+ day(v){tcl();const c=current();sel={run:c.run,loop:c.loop,day:+v};open=null;ed=null;dr=null;ask='';err=''},
+ next(){tcl();sel=null;open=null;ed=null;dr=null;scrollTo(0,0)},
+ restart(){tcl();const n=next();sel={run:n.run+1,loop:1,day:1};open=null;dr=null},
+ open(v){if(v!=='tm')cd=null;td=null;open=open===v?'':v;ed=null;dr=null;err=''},
  edit(v){ed=ed===+v?null:+v;dr=null;err=''},
  cancel(){ed=null;dr=null;err=''},
  noask(){ask=''},askfin(){ask='fin'},askdel(v){ask=v},
@@ -418,12 +451,23 @@ const A={
    tick();
   }
  },
+ tst(v){if(!td)return;const f=v.slice(0,3),x=val(td[f]);td[f]=isNaN(x)?{spd:5,inc:0,min:TM.min}[f]:Math.max(0,num(x+(v[3]==='+'?1:-1)*{spd:.1,inc:.5,min:5}[f]));err=''},
+ tsave(){
+  if(!td)return;const spd=val(td.spd),inc=String(td.inc).trim()===''?0:val(td.inc),min=val(td.min);
+  if(!(spd>=.1&&spd<=30)){err='Enter the speed in km/h, for example 5.5.';return}
+  if(!(inc>=0&&inc<=40)){err='Enter the incline in percent, for example 2.';return}
+  if(!(min>=1&&min<=600)){err='Enter how many minutes you did.';return}
+  C[td.k]={spd,inc,min,note:String(td.note).trim().slice(0,200),u:Date.now()};keep();A.tdone();
+ },
+ tdel(){if(td){delete C[td.k];keep();A.tdone()}},
+ tdone(){const back=cd;open='';td=null;cd=null;err='';if(back){view='history';ask=go='h-c'+back;history_('history')}},
+ tedit(k){cd=k===dk(Date.now())?null:k;view='train';open='tm';td=null;ed=null;dr=null;err='';go='x-tm';history_('train')},
  delset(){const i=ed;write(current(),open,s=>s.splice(i,1));ed=null;dr=null},
  finish(){const s=JSON.parse(JSON.stringify(current())),n=Date.now();s.end=s.t&&n-s.t>6*36e5?s.t:n;save(s);sel={run:s.run,loop:s.loop,day:s.day};open='';ask='';rest=null;tick();scrollTo(0,0)},
- editses(v){const s=S[v];sel={run:s.run,loop:s.loop,day:s.day};view='train';open=null;ed=null;dr=null;history_('train');scrollTo(0,0)},
+ editses(v){tcl();const s=S[v];sel={run:s.run,loop:s.loop,day:s.day};view='train';open=null;ed=null;dr=null;history_('train');scrollTo(0,0)},
  delses(v){delete S[v];ask='';sel=null;open=null;keep()},
  backup(){
-  const name=`workout-log-${new Date().toLocaleDateString('sv')}.json`,txt=JSON.stringify({app:'workout-log',v:1,exported:Date.now(),sessions:S});
+  const name=`workout-log-${new Date().toLocaleDateString('sv')}.json`,txt=JSON.stringify({app:'workout-log',v:1,exported:Date.now(),sessions:S,cardio:C});
   const done=()=>{bk=Date.now();keep();cop='Backup made. Keep the file somewhere safe, such as iCloud Drive.';draw()};
   let f=null;try{f=new File([txt],name,{type:'application/json'})}catch(e){}
   if(f&&navigator.canShare?.({files:[f]})){navigator.share({files:[f]}).then(done,e=>{cop=e?.name==='AbortError'?'Backup cancelled.':'Sharing the file failed. Use Copy as text instead.';draw()});return}
@@ -431,15 +475,15 @@ const A={
   catch(e){cop='This browser could not save the file. Use Copy as text instead.'}
  },
  pick(){document.getElementById('file').click()},
- async copy(){const t=all().flatMap(s=>lines(s).map(([id,x])=>`${new Date(s.start).toLocaleDateString('sv')}, Loop ${s.loop}, Day ${s.day}, ${E[id].n}, ${fmt(id,x)}`)).join('\n');try{await navigator.clipboard.writeText(t);cop='Copied.'}catch(e){cop='Your browser blocked the copy.'}draw()},
+ async copy(){const t=[...all().flatMap(s=>lines(s).map(([id,x])=>[dk(s.start),`Loop ${s.loop}, Day ${s.day}, ${E[id].n}, ${fmt(id,x)}`])),...Object.keys(C).map(k=>[k,`${TM.n}, ${tfmt(C[k],', ')}${C[k].note?', '+C[k].note:''}`])].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(x=>x.join(', ')).join('\n');try{await navigator.clipboard.writeText(t);cop='Copied.'}catch(e){cop='Your browser blocked the copy.'}draw()},
  more(){if(rest){rest.to=Math.max(rest.to,Date.now())+30000;rest.rang=0;tick()}},skip(){rest=null;tick()}
 };
 function history_(v){if(location.hash.slice(1)!==v)location.hash=v}
 addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['train','progress','history'].includes(v)&&v!==view){view=v;draw()}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;A[a](b.dataset.v);if(a!=='more'&&a!=='skip')draw()});
-document.addEventListener('input',e=>{if(dr&&(e.target.id==='w'||e.target.id==='r'))dr[e.target.id]=e.target.value});
+document.addEventListener('input',e=>{if(dr&&(e.target.id==='w'||e.target.id==='r'))dr[e.target.id]=e.target.value;if(td&&e.target.dataset.t)td[e.target.dataset.t]=e.target.value});
 document.addEventListener('focusin',e=>{if(e.target.matches('.st input'))e.target.select()});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.st input')){e.target.blur();A.log();draw()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.st input,.txt')){e.target.blur();e.target.dataset.t?A.tsave():A.log();draw()}});
 let wait=false;document.addEventListener('focusout',()=>setTimeout(()=>{if(wait&&!document.activeElement?.matches('.st input')){wait=false;draw()}},150));
 
 // ---- Start ------------------------------------------------------------
@@ -448,7 +492,8 @@ document.getElementById('file').addEventListener('change',async e=>{
  try{
   const d=JSON.parse(await f.text());if(d?.app!=='workout-log'||!d.sessions||typeof d.sessions!=='object')throw 0;
   let n=0;for(const x of Object.values(d.sessions)){const c=clean(x);if(c&&(!S[c.id]||(S[c.id].u||0)<c.u)){S[c.id]=c;n++}}
-  keep();sel=null;open=null;ed=null;dr=null;cop=n?`Restored ${n} ${n===1?'workout':'workouts'}.`:'Nothing new in that file.';
+  let m=0;for(const[k,x]of Object.entries(d.cardio&&typeof d.cardio==='object'?d.cardio:{})){const z=cleanC(k,x);if(z&&(!C[k]||C[k].u<z.u)){C[k]=z;m++}}
+  keep();tcl();sel=null;open=null;ed=null;dr=null;cop=n||m?`Restored ${[n&&`${n} ${n===1?'workout':'workouts'}`,m&&`${m} treadmill ${m===1?'session':'sessions'}`].filter(Boolean).join(' and ')}.`:'Nothing new in that file.';
  }catch(x){cop='That file is not a workout log backup.'}
  draw();
 });
