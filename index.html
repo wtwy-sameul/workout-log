@@ -38,7 +38,9 @@ header p{font-weight:500}
 .note button{background:var(--ink);color:var(--bg);margin-top:10px;font-weight:600}
 .ex{border-bottom:1px solid var(--line)}
 .row{display:flex;width:100%;align-items:center;gap:12px;text-align:start;padding:14px 0;border-radius:0;min-height:64px}
-.row>span:first-child{flex:1}.row h3+span{color:var(--soft);display:block;font-size:15px}
+.row>span:first-of-type{flex:1}
+.pic{flex:none;width:76px;aspect-ratio:200/160;border-radius:8px;--bg:light-dark(#1d49c4,#0c1b4d);--far:light-dark(#8fa6e6,#6478b8);--line:light-dark(#4a6fd6,#24377a);--body:#fff;--kit:#ffd52e;background:var(--bg)}
+.row[aria-expanded=true]{align-items:flex-start}.row[aria-expanded=true] .pic{width:132px}.row h3+span{color:var(--soft);display:block;font-size:15px}
 .cnt{font:700 22px "Barlow Condensed",sans-serif;white-space:nowrap}
 .cnt.ok{background:var(--day);color:var(--on);border-radius:6px;padding:2px 9px}
 .panel{padding-bottom:20px}
@@ -74,6 +76,76 @@ nav [aria-current]{color:var(--ink);box-shadow:inset 0 4px var(--ink)}
 <input type="file" id="file" accept=".json,application/json" hidden>
 <nav aria-label="Views"><div id="rest" hidden><div class="in"><span class="big" id="clock"></span><button id="more" data-a="more">+30 sec</button><button id="skip" data-a="skip">Skip</button></div></div>
 <div class="in"><button id="t-train" data-a="view" data-v="train">Train</button><button id="t-progress" data-a="view" data-v="progress">Progress</button><button id="t-history" data-a="view" data-v="history">History</button></div></nav>
+<script>
+{
+// ---- Exercise drawings, the same ones as on the exercise cards ---------
+// Ground is y=140, figures face right unless noted. PIC(id,t) gives the picture for a log exercise at t from 0 to 1.
+const r=n=>Math.round(n*10)/10
+const L=(c,w,...p)=>`<polyline points="${p.map(q=>q.map(r)).join(' ')}" fill="none" stroke="var(--${c})" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`
+const O=(c,p,rad,w)=>`<circle cx="${r(p[0])}" cy="${r(p[1])}" r="${rad}" ${w?`fill="none" stroke="var(--${c})" stroke-width="${w}"`:`fill="var(--${c})"`}/>`
+const add=(a,x,y)=>[a[0]+x,a[1]+y]
+const pol=(o,deg,l)=>add(o,Math.cos(deg*Math.PI/180)*l,Math.sin(deg*Math.PI/180)*l)
+const K=(...p)=>L('kit',5,...p), F=(...p)=>L('far',7,...p)          // equipment line, bench or machine
+const DB=(p,deg=0)=>{const a=pol(p,deg,10),b=pol(p,deg+180,10);return L('kit',4,a,b)+[a,b].map(q=>L('kit',7,pol(q,deg+90,5),pol(q,deg-90,5))).join('')}
+const plate=(p,q=17)=>O('kit',p,q,5)+O('kit',p,3.5)
+const cable=(a,b)=>L('kit',2.5,a,b)
+const ground=L('line',3,[8,142],[192,142])
+const mix=(a,b,t)=>Array.isArray(a)?a.map((v,i)=>mix(v,b[i],t)):typeof a=='number'?a+(b-a)*t:a
+const limb=(a,b,l,k)=>{let x=b[0]-a[0],y=b[1]-a[1],d=Math.hypot(x,y)||.01;x/=d;y/=d;d=Math.min(d,2*l-.5)
+  const h=Math.sqrt(l*l-d*d/4);return[a,[a[0]+x*d/2-y*h*k,a[1]+y*d/2+x*h*k],[a[0]+x*d,a[1]+y*d]]}
+// side view: h hip, s shoulder, a hand, f foot, a2/f2 far limbs, hd head offset, e/k bend direction
+const side=(A,B,back,front)=>t=>{const q={};for(const k in A)q[k]=k in B?mix(A[k],B[k],t):A[k]
+  const {h,s}=q,n=Math.hypot(s[0]-h[0],s[1]-h[1]),u=[(s[0]-h[0])/n,(s[1]-h[1])/n]
+  const arm=limb(s,q.a,25,q.e??1),leg=limb(h,q.f,33,q.k??-1),leg2=q.f2&&limb(h,q.f2,33,q.k2??-1),hd=q.hd?add(s,...q.hd):add(s,u[0]*19,u[1]*19)
+  const toe=(l,o)=>add(l[2],...(o||[11,0])),j={...q,hand:arm[2],elbow:arm[1],foot:leg[2],knee:leg[1],head:hd}
+  return ground+(back?back(j):'')+(leg2?L('far',9,...leg2,toe(leg2,q.t2)):'')+L('body',10,...leg)+L('body',7,leg[2],toe(leg,q.t))+L('body',13,h,s)+O('body',hd,9.5)+L('bg',12,...arm)+L('body',8,...arm)+(front?front(j):'')}
+// front view: x centre, s/h heights, a right hand, b left hand, kn/ft right knee and foot offsets from hip
+const face=(A,B,back,front)=>t=>{const q={};for(const k in A)q[k]=k in B?mix(A[k],B[k],t):A[k]
+  const x=100,S=[x+12,q.s],T=[x-12,q.s],m=p=>[2*x-p[0],p[1]],b=q.b||m(q.a)
+  const R=limb(S,q.a,25,q.e??1),Q=limb(T,b,25,-(q.e2??q.e??1)),kn=[x+q.kn[0],q.h+q.kn[1]],ft=[x+q.ft[0],q.h+q.ft[1]],hp=[x+6,q.h]
+  const j={...q,hand:R[2],hand2:Q[2],knee:kn,knee2:m(kn)}
+  return ground+(back?back(j):'')+L('body',10,hp,kn,ft)+L('body',10,m(hp),m(kn),m(ft))+L('body',13,S,T,m(hp),hp,S)+L('body',16,[x,q.s+4],[x,q.h-4])+O('body',[x,q.s-20],9.5)+(q.o?L('bg',12,...R):'')+L('body',8,...R)+L('body',8,...Q)+(front?front(j):'')}
+// close-up of forearm on a bench: w wrist angle, g finger angles
+const wrist=(A,B,kit)=>t=>{const w=mix(A.w,B.w,t),g=mix(A.g,B.g,t),W=[108,72],k=pol(W,w,28),f1=pol(k,w+g[0],15),f2=pol(f1,w+g[0]+g[1],13)
+  return F([18,96],[92,96])+F([34,98],[34,140])+F([76,98],[76,140])+L('body',26,[14,72],W)+L('body',22,W,k)+kit(k,w,f1,f2)+L('body',12,k,f1,f2)}
+
+const flat=j=>F([48,110],[134,110])+F([62,112],[62,140])+F([120,112],[120,140])
+const neckBench=()=>F([88,102],[182,102])+F([104,104],[104,140])+F([168,104],[168,140])
+const small=(f,k=.84,x=16,y=22.7)=>t=>`<g transform="translate(${x} ${y}) scale(${k})">${f(t)}</g>`
+const X={
+'incline-press':side({h:[84,108],s:[52,75],a:[66,62],f:[122,136]},{a:[56,20]},()=>F([42,82],[76,118],[100,118])+F([80,120],[80,140]),j=>DB(j.hand)),
+'lateral-raise':face({s:46,h:92,a:[122,92],kn:[9,24],ft:[12,46],e:-1},{a:[158,42]},()=>F([84,40],[84,108],[116,108],[116,40],[84,40])+F([100,108],[100,140]),j=>DB(j.hand,90)+DB(j.hand2,90)),
+'shoulder-press':side({h:[84,104],s:[78,58],a:[98,50],f:[118,136]},{a:[90,10]},j=>F([64,52],[70,114],[100,114])+F([84,116],[84,140])+K([40,50],[52,j.hand[1]+4],j.hand)+F([40,140],[40,20]),j=>K(add(j.hand,-7,0),add(j.hand,7,0))),
+'crunch':side({h:[108,92],s:[64,106],hd:[-17,3],a:[52,98],f:[152,106],t:[8,6],e:1},{s:[78,57],hd:[-4,-19],a:[80,44]},()=>F([36,124],[124,98])+F([56,120],[56,140])+F([120,100],[136,140]),j=>O('kit',add(j.foot,2,-9),6)),
+'plank':side({h:[108,112],s:[62,108],hd:[-19,-2],a:[36,136],e:-1,f:[172,132],t:[3,7]},{}),
+'pullup':face({s:52,h:98,a:[132,2],kn:[7,20],ft:[8,34],e:1},{s:18,h:64},()=>K([40,0],[160,0])+F([40,0],[40,140])+F([160,0],[160,140])),
+'row':side({h:[66,108],s:[66,62],a:[114,78],f:[122,118],t:[4,-10]},{a:[80,84],s:[62,62]},j=>F([46,120],[88,120])+F([66,122],[66,140])+F([136,96],[132,136])+F([184,140],[184,40])+cable([184,78],j.hand),j=>K(add(j.hand,0,-7),add(j.hand,0,7))),
+'kelso':side({h:[72,92],s:[108,64],a:[110,116],f:[48,134]},{s:[100,53],a:[104,103],hd:[16,-9]},()=>F([84,104],[124,72])+F([98,96],[98,140]),j=>DB(j.hand)),
+'rear-delt':face({o:1,s:56,h:100,a:[74,78],b:[78,100],kn:[14,8],ft:[16,38],e:1,e2:1},{a:[160,54]},()=>F([74,112],[126,112])+F([14,140],[14,10]),j=>cable([14,62],j.hand)+O('kit',j.hand,5)),
+'squat':side({h:[97,71],s:[99,25],a:[103,30],f:[98,136]},{h:[74,104],s:[100,66],a:[104,71]},j=>plate(add(j.s,-7,-1))),
+'hip-thrust':side({h:[96,124],s:[60,98],hd:[-17,-7],a:[96,112],f:[136,136]},{h:[106,101],s:[60,96],hd:[-19,-3],a:[104,92]},()=>F([40,110],[70,110])+F([54,112],[54,140])+F([180,140],[180,60]),j=>cable([180,96],add(j.h,6,-13))+O('kit',add(j.h,4,-13),8)),
+'abductor':face({s:50,h:96,a:[122,96],kn:[9,12],ft:[9,40],e:-1},{kn:[38,8],ft:[42,38]},()=>F([76,44],[76,110],[124,110],[124,44]),j=>[j.knee,j.knee2].map((p,i)=>K(add(p,i?-10:10,-8),add(p,i?-10:10,10))).join('')),
+'calf':small(side({h:[98,67],s:[98,21],a:[114,25],f:[98,132],t:[13,-6]},{h:[98,50],s:[98,4],a:[114,8],f:[101,116],t:[10,10]},()=>F([106,136],[136,136])+F([150,140],[150,-10]),j=>K(add(j.s,-9,-8),add(j.s,10,-8),[150,j.s[1]-8]))),
+'jm-press':side({h:[122,98],s:[76,98],hd:[-19,-1],a:[72,49],f:[152,136]},{a:[72,74]},()=>flat()+L('far',4,[72,140],[72,0]),j=>plate(j.hand,13)),
+'incline-curl':side({h:[104,104],s:[76,67],a:[75,116],f:[142,136]},{a:[95,74]},()=>F([64,68],[96,116],[118,116])+F([100,118],[100,140]),j=>DB(j.hand)),
+'overhead-ext':small(side({h:[94,74],s:[98,28],a:[82,16],f:[112,136],f2:[74,136],hd:[4,-18]},{a:[126,-12]},()=>F([22,140],[22,20]),j=>cable([22,112],j.hand)+O('kit',j.hand,5))),
+'reverse-curl':side({h:[96,71],s:[96,25],a:[99,77],f:[96,136]},{a:[117,35]},0,j=>plate(j.hand,11)),
+'rdl':side({h:[96,71],s:[98,25],a:[104,74],f:[96,136]},{h:[74,80],s:[112,55],a:[106,104],hd:[17,-8]},0,j=>plate(j.hand,16)),
+'lunge':side({h:[98,80],s:[98,34],a:[98,84],f:[126,136],f2:[70,134],t2:[8,4]},{h:[98,104],s:[98,58],a:[98,108],f2:[60,130],t2:[6,8]},0,j=>DB(j.hand)),
+'ham-curl':side({h:[78,92],s:[68,47],a:[98,84],f:[140,84],t:[3,-10]},{f:[102,122],t:[10,4]},()=>F([54,44],[64,104],[100,104])+F([78,106],[78,140]),j=>O('kit',add(j.foot,-3,11),6)+O('kit',[106,76],6)),
+'neck-curl':side({h:[138,90],s:[92,90],hd:[-17,10],a:[70,84],e:1,f:[168,136]},{hd:[-14,-14],a:[88,62]},neckBench,j=>{const o=[j.hd[0]/20,j.hd[1]/20],c=add(j.head,-o[1]*14,o[0]*14);return L('kit',7,add(c,o[0]*13,o[1]*13),add(c,-o[0]*13,-o[1]*13))}),
+'neck-ext':small(side({h:[138,90],s:[92,90],hd:[-12,16],a:[70,96],e:1,f:[202,90],t:[4,8]},{hd:[-18,-9],a:[82,66]},neckBench,j=>{const o=[j.hd[0]/20,j.hd[1]/20],c=add(j.head,-o[1]*14,o[0]*14);return O('body',add(j.head,o[1]*11,-o[0]*11),3.5)+L('kit',7,add(c,o[0]*13,o[1]*13),add(c,-o[0]*13,-o[1]*13))}),1,-16,0),
+'finger-curl':wrist({w:12,g:[25,-20]},{w:-12,g:[-75,-85]},(k,w,a,b)=>plate(add(mix(a,b,.5),...[pol([0,0],w-95,13)][0]),9)),
+'wrist-curl':wrist({w:42,g:[-80,-85]},{w:-42,g:[-80,-85]},(k,w)=>O('kit',pol(k,w-90,12),17)),
+'wrist-ext':wrist({w:42,g:[80,85]},{w:-42,g:[80,85]},(k,w)=>O('kit',pol(k,w+90,12),17)),
+'pronation':t=>{const c=[100,74],d=mix(-170,-10,t),a=pol(c,d,44),b=pol(c,d+180,44),n=(p)=>L('kit',18,pol(p,d+90,13),pol(p,d-90,13))
+  return F([60,112],[140,112])+F([100,114],[100,140])+L('far',26,c,[100,98])+L('kit',7,a,b)+n(a)+n(b)+O('body',c,19)+L('kit',3.5,...[...Array(13)].map((_,i)=>pol(c,-150+i*10,68)))+L('kit',3.5,add(pol(c,-30,68),-10,-3),pol(c,-30,68),add(pol(c,-30,68),2,-11))+L('kit',3.5,add(pol(c,-150,68),10,-3),pol(c,-150,68),add(pol(c,-150,68),-2,-11))},
+'band':t=>{const c=[100,100],an=[mix(-122,-172,t),mix(-103,-122,t),mix(-93,-98,t),mix(-83,-74,t),mix(-72,-50,t)],ln=[50,72,78,73,62],T=an.map((a,i)=>pol(add(c,[-15,-13,-4,5,14][i],i?-10:4),a,ln[i]*.82))
+  return L('body',28,[100,138],[100,122])+L('body',42,c,[100,104])+T.map((p,i)=>L('body',10,add(c,[-15,-13,-4,5,14][i],i?-10:4),p)).join('')+(b=>L('kit',5,...b,b[0]))(an.map((a,i)=>pol(T[i],a+180,7)))}
+}
+window.PIC=(id,t)=>X[id]?t==null?`<g opacity=".35">${X[id](0)}</g>${X[id](1)}`:X[id](t):''
+}
+</script>
 <script>
 {
 // ---- Plan -------------------------------------------------------------
@@ -234,7 +306,7 @@ function train(){
  }
  for(const k of ks){
   const id=actual(c,k),e=E[id],s=setsOf(c,k),o=open===k,t=o?draft(c,k):target(c,id),ok=s.length>=t.n;
-  h+=`<section class="ex"><button class="row" id="x-${k}" data-a="open" data-v="${k}" aria-expanded="${o}"><span><h3>${esc(e.n)}</h3><span>${s.length&&!o?esc(fmt(id,s)):esc(t.plan)}</span></span><span class="cnt ${ok?'ok':''}">${s.length}/${t.n}</span></button>`;
+  h+=`<section class="ex"><button class="row" id="x-${k}" data-a="open" data-v="${k}" aria-expanded="${o}">${PIC(id)?`<svg class="pic" viewBox="0 -14 200 160" data-x="${id}" aria-hidden="true">${PIC(id)}</svg>`:''}<span><h3>${esc(e.n)}</h3><span>${s.length&&!o?esc(fmt(id,s)):esc(t.plan)}</span></span><span class="cnt ${ok?'ok':''}">${s.length}/${t.n}</span></button>`;
   if(o){
    const i=ed??s.length,wl=e.band?'':`<div><label for="w">Weight, kg${e.k?' '+e.k:''}</label><div class="st"><button id="w-" data-a="st" data-v="w-" aria-label="Less weight">−</button><input id="w" inputmode="decimal" autocomplete="off" value="${esc(dr.w)}"><button id="w+" data-a="st" data-v="w+" aria-label="More weight">+</button></div></div>`;
    h+=`<div class="panel"><p class="goal">${esc(t.goal)}</p>${t.last?`<p class="sub">Last time (${date(t.last.s.start)}): ${esc(fmt(id,t.last.sets))}</p>`:''}
@@ -290,8 +362,15 @@ function draw(){
  for(const v of['train','progress','history']){const b=document.getElementById('t-'+v);v===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')}
  if(f)document.getElementById(f)?.focus({preventScroll:true});
  document.querySelector('meta[name=theme-color]').content=getComputedStyle(app).getPropertyValue('--day').trim();
- stat();
+ paint(performance.now());stat();
 }
+// Pictures: the open exercise moves, the others show the start and end position
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+function paint(now){
+ const p=calm.matches?null:app.querySelector('.row[aria-expanded=true] .pic');if(!p)return;
+ const c=(now/3600)%1,w=c<.5?c*2:2-c*2,z=Math.min(1,Math.max(0,(w-.12)/.76));p.innerHTML=PIC(p.dataset.x,z*z*(3-2*z));
+}
+let pt=0;const spin=n=>{if(n-pt>30){pt=n;paint(n)}requestAnimationFrame(spin)};requestAnimationFrame(spin);
 
 // ---- Rest timer -------------------------------------------------------
 let ac=null;
