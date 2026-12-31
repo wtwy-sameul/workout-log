@@ -1,17 +1,19 @@
 # Workout log
 
-A training log for a five-workout loop. It runs in the browser, works offline once installed, and stores every workout on the device only.
+A training log for loop workout programs, made for an iPhone. It opens from the Home Screen, works offline, and keeps every workout on the phone only.
 
-## Install on an iPhone
+## Install
 
 1. Open the site in Safari.
 2. Tap Share, then Add to Home Screen.
-3. Log from the Home Screen icon. It keeps its own data, separate from Safari.
+3. Log from the Home Screen icon. It keeps its own log, separate from Safari.
 
-Back up from the History tab. A backup is a file that the same tab can restore.
+To move or back up a log, open History and tap Save log to a file. Restore from a file reads it again. Never add that file to this repository, because the repository is public.
 
 ## Files
 
-- `index.html`: the whole app, with the plan at the top of its script.
-- `sw.js`: keeps a copy of the app on the device for offline use.
-- `*.woff2`: the Barlow and Barlow Condensed fonts, under the SIL Open Font License (`FONT-LICENSE.txt`).
+- `index.html`: the whole app
+- `sw.js`: keeps a copy on the phone for offline use and picks up new versions
+- `manifest.webmanifest`, `icon-*.png`: name and icon of the Home Screen app
+
+The body picture is based on MuscleMap (MIT). Its notice is in `index.html`.
